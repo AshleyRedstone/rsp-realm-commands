@@ -4,7 +4,7 @@ import {
     getCommandPlayer,
     success,
     failure
-} from "../utils/commands.js";
+} from "../utils/helper_functions.js";
 import { getKnownPlayer } from "../utils/known_players.js";
 
 const MAIL_PROPERTY = "rsp:mail:";
