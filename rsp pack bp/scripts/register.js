@@ -11,6 +11,7 @@ import { handleSettingsCommand } from "./commands/settings.js";
 import { handleDebugCommand } from "./commands/debug.js";
 import { handleWrCommand } from "./commands/wr";
 import { handleMaintenanceModeCommand, handleDeveloperCommand } from "./commands/maintenance_mode";
+import { handleMailCommand } from "./commands/mail.js";
 
 system.beforeEvents.startup.subscribe((event) => {
     const registry = event.customCommandRegistry;
@@ -63,6 +64,12 @@ system.beforeEvents.startup.subscribe((event) => {
         "add",
         "remove",
         "list"
+    ]);
+    registry.registerEnum("rsp:mail_action", [
+        "clear",
+        "delete",
+        "read",
+        "send"
     ]);
     const placeCommand = {
     name: "rsp:place",
@@ -263,4 +270,27 @@ registry.registerCommand(placeCommand, handlePlaceCommand);
             }
         ]
     }, handleDeveloperCommand);
+    const mailCommand = {
+        name: "rsp:mail",
+        description: "Manage your mailbox",
+        permissionLevel: CommandPermissionLevel.Any,
+        cheatsRequired: false,
+        mandatoryParameters: [
+            {
+                name: "rsp:mail_action",
+                type: CustomCommandParamType.Enum
+            }
+        ],
+        optionalParameters: [
+            {
+                name: "playerOrNumber",
+                type: CustomCommandParamType.String
+            },
+            {
+                name: "message",
+                type: CustomCommandParamType.String
+            }
+        ]
+    };
+    registry.registerCommand(mailCommand, handleMailCommand);
 });
