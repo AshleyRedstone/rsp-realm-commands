@@ -10,7 +10,7 @@ import { handleStructureCleanupCommand } from "./commands/worldedit_structure_cl
 import { handleSettingsCommand } from "./commands/settings.js";
 import { handleDebugCommand } from "./commands/debug.js";
 import { handleWrCommand } from "./commands/wr";
-import { handleMaintenanceModeCommand } from "./commands/maintence_mode";
+import { handleMaintenanceModeCommand, handleDeveloperCommand } from "./commands/maintenance_mode";
 
 system.beforeEvents.startup.subscribe((event) => {
     const registry = event.customCommandRegistry;
@@ -58,6 +58,11 @@ system.beforeEvents.startup.subscribe((event) => {
     registry.registerEnum("rsp:input_edge", [
         "rising",
         "falling"
+    ]);
+    registry.registerEnum("rsp:developer_action", [
+        "add",
+        "remove",
+        "list"
     ]);
     const placeCommand = {
     name: "rsp:place",
@@ -240,4 +245,22 @@ registry.registerCommand(placeCommand, handlePlaceCommand);
         cheatsRequired: true
     }
     registry.registerCommand(maintenanceMode, handleMaintenanceModeCommand);
+    registry.registerCommand({
+        name: "rsp:developer",
+        description: "Manage server developers",
+        permissionLevel: CommandPermissionLevel.GameDirectors,
+        cheatsRequired: true,
+        mandatoryParameters: [
+            {
+                name: "rsp:developer_action",
+                type: CustomCommandParamType.Enum
+            }
+        ],
+        optionalParameters: [
+            {
+                name: "player",
+                type: CustomCommandParamType.String
+            }
+        ]
+    }, handleDeveloperCommand);
 });
