@@ -1,6 +1,3 @@
-import { system, world } from "@minecraft/server";
-import { getFormattedName} from "../../features/prefix.js";
-
 const PING_WHITELIST_PROPERTY = "rsp:ping_whitelist";
 const PING_ENABLED_PROPERTY = "rsp:ping_enabled";
 const PING_SOUND = "random.orb";
@@ -76,62 +73,20 @@ function playPingSound(player) {
     }
 }
 
-world.beforeEvents.chatSend.subscribe((event) => {
-    const sender = event.sender;
-    const originalMessage = event.message;
+export function processPing(context) {
+    const { recipient, originalMessage, senderId } = context;
+    if (!arePingsEnabled(recipient)) return;
 
-    event.cancel = true;
+    const matchedTerms = getMatchedPingTerms(
+        originalMessage, recipient, getPingRules(recipient)
+    );
+    if (!matchedTerms.length) return;
 
-    system.run(() => {
-        try {
-            const payload = encodeURIComponent(JSON.stringify({
-                username: sender.name,
-                message: originalMessage
-            }));
-
-            world.getDimension("overworld").runCommand(
-                `scriptevent rsp:original_chat ${payload}`
-            );
-        } catch (error) {
-            console.warn(
-                `[RSP Chat] Failed to relay message to DiscordCC: ${error}`
-            );
-        }
-
-        const senderName = getFormattedName(sender);
-
-        for (const target of world.getAllPlayers()) {
-            let formattedMessage = originalMessage;
-
-            if (arePingsEnabled(target)) {
-                const rules = getPingRules(target);
-
-                const matchedTerms = getMatchedPingTerms(
-                    originalMessage,
-                    target,
-                    rules
-                );
-
-                if (matchedTerms.length > 0) {
-                    for (const term of matchedTerms) {
-                        formattedMessage = highlightPingTerm(
-                            formattedMessage,
-                            term
-                        );
-                    }
-
-                    if (target.id !== sender.id) {
-                        playPingSound(target);
-                    }
-                }
-            }
-
-            target.sendMessage(
-                `${senderName} ${formattedMessage}`
-            );
-        }
-    });
-});
+    for (const term of matchedTerms) {
+        context.message = highlightPingTerm(context.message, term);
+    }
+    if (recipient.id !== senderId) playPingSound(recipient);
+}
 
 function containsPingTerm(message, term) {
     const cleanedTerm = term.trim();
