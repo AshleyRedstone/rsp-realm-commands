@@ -2,7 +2,7 @@ import { ActionFormData } from "@minecraft/server-ui";
 import { openCategory } from "./renderer.js";
 
 const categories = new Map();
-const TYPES = new Set(["toggle", "stringList", "dropdown", "slider", "text"]);
+const TYPES = new Set(["toggle", "stringList", "dropdown", "slider", "text", "action"]);
 export const tr = (key, ...args) => ({ translate: key, ...(args.length ? { with: args.map(String) } : {}) });
 
 export function registerSettingsCategory(category) {
@@ -13,6 +13,11 @@ export function registerSettingsCategory(category) {
     for (const setting of category.settings) {
         if (!setting.id || ids.has(setting.id) || !TYPES.has(setting.type) || !setting.title)
             throw new TypeError(`Invalid or duplicate setting in ${category.id}`);
+        if (setting.type === "action") {
+            if (typeof setting.open !== "function") throw new TypeError("Action requires open callback");
+            ids.add(setting.id);
+            continue;
+        }
         const storage = setting.storage ?? "dynamicProperty";
         if (storage !== "dynamicProperty" && storage !== "tag")
             throw new TypeError(`Unsupported storage method for ${setting.id}: ${storage}`);

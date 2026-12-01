@@ -31,6 +31,7 @@ export async function openCategory(player, category) {
         const setting = settings[response.selection];
         if (!setting) return;
         const back = () => openCategory(player, category);
+        if (setting.type === "action") return reopen(() => setting.open(player, back));
         if (setting.type === "toggle") {
             writeSetting(player, setting, !readSetting(player, setting));
             return reopen(back);

@@ -1,9 +1,16 @@
-import {registerSettingsCategory} from "../registry";
+import {registerSettingsCategory} from "../registry.js";
+import {openTranslationSettings} from "./translation.js";
 
 registerSettingsCategory({
     id: "chat",
     title: "rsp.settings.chat.title",
     settings: [
+        {
+            id: "translation",
+            type: "action",
+            title: "rsp.settings.translation.title",
+            open: openTranslationSettings
+        },
         {
             id: "deathMessages",
             type: "toggle",
