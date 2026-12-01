@@ -12,6 +12,8 @@ import { handleDebugCommand } from "./commands/debug.js";
 import { handleWrCommand } from "./commands/wr";
 import { handleMaintenanceModeCommand, handleDeveloperCommand } from "./commands/maintenance_mode";
 import { handleMailCommand } from "./commands/mail.js";
+import { handlePrefixCommand } from "./commands/prefix.js";
+import { handleKmsCommand } from "./commands/suicide commands.js";
 
 system.beforeEvents.startup.subscribe((event) => {
     const registry = event.customCommandRegistry;
@@ -293,4 +295,31 @@ registry.registerCommand(placeCommand, handlePlaceCommand);
         ]
     };
     registry.registerCommand(mailCommand, handleMailCommand);
+    const prefixCommand = {
+        name: "rsp:prefix",
+        description: "Set a name prefix",
+        permissionLevel: CommandPermissionLevel.GameDirectors,
+        cheatsRequired: false,
+        mandatoryParameters: [
+            {
+                name: "prefixName",
+                type: CustomCommandParamType.String
+            },
+            {
+                name: "prefixColour",
+                type: CustomCommandParamType.String
+            }
+        ]
+    }
+    registry.registerCommand(prefixCommand, handlePrefixCommand);
+    registry.registerCommand({
+        name: "rsp.kms",
+        permissionLevel: CommandPermissionLevel.Any,
+        cheatsRequired: true
+    }, handleKmsCommand);
+/*    registry.registerCommand({
+        name: "rsp.kys",
+        permissionLevel: CommandPermissionLevel.Any,
+        cheatsRequired: true
+    }, handleKysCommand);*/
 });

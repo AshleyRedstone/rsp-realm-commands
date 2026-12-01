@@ -230,3 +230,6 @@ rsp.mail.notification.received=§eYou have received mail from %1! Use /mail read
 rsp.mail.notification.unread=§eYou have %1 unread messages! Use /mail read to view them.§r
 rsp.mail.error=§cAn error occurred whilst accessing your mailbox.§r
 rsp.mail.send.unknown_player=§cPlayer %1 has never joined this server or does not exist.§r
+rsp.prefix.noValidColour=That is not a valid bedrock color code
+rsp.prefix.success=Successfully added the prefix "%1"!
+rsp.death.suicide=%1 found a short rope and a tall ladder.

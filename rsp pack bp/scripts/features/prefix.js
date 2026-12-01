@@ -1,6 +1,6 @@
 
 const PREFIX_TAG = "prefix:";
-const VALID_COLOUR = /^[0-9a-v]$/i;
+const VALID_COLOUR = /^[0-9a-jmnpqstuvw]$/i;
 
 export function getPlayerPrefixes(player) {
     const prefixes = [];
