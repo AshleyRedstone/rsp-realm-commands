@@ -2,6 +2,9 @@ import { system, world } from "@minecraft/server";
 import { getFormattedName } from "./prefix.js";
 import { processPing } from "./ping.js";
 
+import { getTranslationPreferences, processTranslation } from "./translation.js";
+import { requestTranslation } from "../../utils/translation_client.js";
+
 const processors = new Map();
 
 export function registerChatProcessor({ id, priority = 0, process }) {
@@ -11,6 +14,7 @@ export function registerChatProcessor({ id, priority = 0, process }) {
     processors.set(id, { priority, process });
 }
 
+registerChatProcessor({ id: "translation", priority: 100, process: processTranslation });
 registerChatProcessor({ id: "ping", priority: 200, process: processPing });
 
 function relayToDiscord(username, message) {
@@ -26,10 +30,24 @@ let queue = Promise.resolve();
 
 async function deliverChat(chat) {
     const ordered = [...processors.values()].sort((a, b) => a.priority - b.priority);
-    await Promise.all(chat.recipientIds.map(async id => {
-        const recipient = world.getAllPlayers().find(player => player.id === id);
-        if (!recipient) return;
-        const context = { ...chat, recipient, message: chat.originalMessage };
+    const recipients = world.getAllPlayers().filter(player => chat.recipientIds.includes(player.id));
+    const preferences = new Map();
+    for (const recipient of recipients) {
+        if (recipient.id === chat.senderId) continue;
+        try { preferences.set(recipient.id, getTranslationPreferences(recipient)); }
+        catch (error) { console.warn(`[RSP Translation] Preferences: ${error}`); }
+    }
+    const targets = [...new Set([...preferences.values()].filter(p => p.enabled).map(p => p.primary))];
+    const translationRequest = targets.length ? Promise.all(Array.from({ length: Math.ceil(targets.length / 32) }, (_, i) => requestTranslation(chat.originalMessage, targets.slice(i * 32, i * 32 + 32)).catch(error => {
+        console.warn(`[RSP Translation] ${error}`);
+        return null;
+    }))).then(results => ({
+        source: results.find(result => result?.source)?.source,
+        translations: Object.assign({}, ...results.map(result => result?.translations ?? {})),
+        errors: Object.assign({}, ...results.map(result => result?.errors ?? {}))
+    })) : null;
+    await Promise.all(recipients.map(async recipient => {
+        const context = { ...chat, recipient, message: chat.originalMessage, translationPreferences: preferences.get(recipient.id), translationRequest };
         for (const { process } of ordered) {
             const previous = context.message;
             try {
