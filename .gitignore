@@ -1,3 +1,4 @@
 /node_modules/
 /.idea/
 *.sh
+/structure watcher/node_modules/

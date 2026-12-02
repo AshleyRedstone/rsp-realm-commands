@@ -1,0 +1,17 @@
+{
+  "name": "bedrock-structure-watcher",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Downloads .mcstructure attachments from a Discord channel into a Bedrock behavior pack.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "discord.js": "^14.27.0",
+    "prismarine-nbt": "^2.8.0"
+  }
+}

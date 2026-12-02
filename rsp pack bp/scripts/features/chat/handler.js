@@ -1,5 +1,5 @@
 import { system, world } from "@minecraft/server";
-import { getFormattedName } from "./prefix.js";
+import { getFormattedName, getPlayerPrefixes } from "./prefix.js";
 import { processPing } from "./ping.js";
 
 import { getTranslationPreferences, processTranslation } from "./translation.js";
@@ -17,9 +17,9 @@ export function registerChatProcessor({ id, priority = 0, process }) {
 registerChatProcessor({ id: "translation", priority: 100, process: processTranslation });
 registerChatProcessor({ id: "ping", priority: 200, process: processPing });
 
-function relayToDiscord(username, message) {
+function relayToDiscord(username, message, displayName) {
     try {
-        const payload = encodeURIComponent(JSON.stringify({ username, message }));
+        const payload = encodeURIComponent(JSON.stringify({ username, message, displayName }));
         world.getDimension("overworld").runCommand(`scriptevent rsp:original_chat ${payload}`);
     } catch (error) {
         console.warn(`[RSP Chat] Failed to relay message to DiscordCC: ${error}`);
@@ -58,7 +58,7 @@ async function deliverChat(chat) {
             }
         }
         try {
-            if (recipient.isValid) recipient.sendMessage(`${chat.senderName} ${context.message}`);
+            if (recipient.isValid) recipient.sendMessage(chat.formatParts ? chat.formatParts.join(context.message) : `${chat.senderName} ${context.message}`);
         } catch (error) {
             console.warn(`[RSP Chat] Delivery failed: ${error}`);
         }
@@ -77,7 +77,13 @@ world.beforeEvents.chatSend.subscribe(event => {
             originalMessage,
             recipientIds: world.getAllPlayers().map(player => player.id)
         };
-        relayToDiscord(sender.name, originalMessage);
+        let displayName = sender.name;
+        try {
+            displayName = [...getPlayerPrefixes(sender).map(({ name }) => `[${name}]`), sender.name].join(" ").replace(/§./g, "");
+        } catch (error) {
+            console.warn(`[RSP Chat] Discord prefix formatting failed: ${error}`);
+        }
+        relayToDiscord(sender.name, originalMessage, displayName);
         try { chat.senderName = getFormattedName(sender); } catch (error) {
             console.warn(`[RSP Chat] Prefix formatting failed: ${error}`);
         }
@@ -85,4 +91,25 @@ world.beforeEvents.chatSend.subscribe(event => {
             console.warn(`[RSP Chat] Delivery failed: ${error}`);
         });
     });
+});
+
+// Incoming Discord messages use the same queue, without relaying back.
+system.afterEvents.scriptEventReceive.subscribe(event => {
+    if (event.id !== "rsp:discord_chat") return;
+    try {
+        const data = JSON.parse(decodeURIComponent(event.message));
+        if (typeof data.message !== "string" || !Array.isArray(data.formatParts) ||
+            !data.formatParts.every(part => typeof part === "string")) return;
+        const chat = {
+            senderId: null,
+            originalMessage: data.message,
+            formatParts: data.formatParts,
+            recipientIds: world.getAllPlayers().map(player => player.id)
+        };
+        queue = queue.then(() => deliverChat(chat)).catch(error => {
+            console.warn(`[RSP Chat] Discord delivery failed: ${error}`);
+        });
+    } catch (error) {
+        console.warn(`[RSP Chat] Invalid Discord payload: ${error}`);
+    }
 });

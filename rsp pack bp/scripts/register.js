@@ -313,7 +313,7 @@ registry.registerCommand(placeCommand, handlePlaceCommand);
     }
     registry.registerCommand(prefixCommand, handlePrefixCommand);
     registry.registerCommand({
-        name: "rsp.kms",
+        name: "rsp:kms",
         description: "find a short rope and a tall ladder",
         permissionLevel: CommandPermissionLevel.Any,
         cheatsRequired: true

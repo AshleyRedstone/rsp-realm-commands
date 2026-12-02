@@ -1,0 +1,15 @@
+{
+  "botToken": "",
+  "channelId": "",
+  "pendingDirectory": "./pending",
+  "port": 3000,
+  "maxFileSizeBytes": 52428800,
+  "checkNbtHeader": true,
+
+  "consoleChannelId": "",
+  "serverDirectory": "",
+  "serverExecutable": "./bedrock_server",
+  "consoleBatchDelayMs": 50,
+
+  "relayChannelId": ""
+}
