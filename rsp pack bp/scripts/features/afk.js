@@ -27,7 +27,7 @@ system.runInterval(() => {
             if (player.hasTag("hideAfkMessages")) { continue; }
             player.sendMessage({
                 translate: "rsp:nowAfk",
-                with: [String(player.nameTag)]
+                with: [String(player.name)]
             })
         }
     }
@@ -52,7 +52,7 @@ function resetAfkTimer(player) {
         if (!(player.hasTag("hideAfkMessages"))) {
             player.sendMessage({
                 translate: "rsp:noLongerAfk",
-                with: [String(player.nameTag)]
+                with: [String(player.name)]
             })
         }
     }

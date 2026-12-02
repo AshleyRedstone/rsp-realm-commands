@@ -4,6 +4,6 @@ import {getCommandPlayer} from "../utils/helper_functions";
 export function handleWrCommand(origin) {
     const player = getCommandPlayer(origin);
     system.run(() => {
-        world.getDimension("overworld").runCommand(`teleport ${player.nameTag} 314 30.00 -4`);
+        world.getDimension("overworld").runCommand(`teleport ${player.name} 314 30.00 -4`);
     });
 }

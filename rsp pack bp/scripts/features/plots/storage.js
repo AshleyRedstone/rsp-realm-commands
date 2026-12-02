@@ -1,0 +1,23 @@
+import { secrets } from "@minecraft/server-admin";
+import { http, HttpRequest, HttpRequestMethod, HttpHeader } from "@minecraft/server-net";
+import { PLOT_CONFIG } from "./config.js";
+async function request(path, body) {
+    const secret = secrets.get("rsp_backend_authorization");
+    if (!secret) throw new Error("Missing rsp_backend_authorization secret");
+    const req = new HttpRequest(PLOT_CONFIG.backendUrl + path);
+    req.method = body === undefined ? HttpRequestMethod.Get : HttpRequestMethod.Post;
+    req.headers = [new HttpHeader("Authorization", secret), new HttpHeader("Content-Type", "application/json")];
+    req.timeout = 7;
+    if (body !== undefined) req.body = JSON.stringify(body);
+    const response = await http.request(req);
+    const data = JSON.parse(response.body);
+    if (response.status !== 200) throw new Error(`HTTP ${response.status}: ${data.error ?? "Unknown error"}`);
+    return data;
+}
+export const fetchSnapshot = () => request("/plots/snapshot");
+export const registerPlayer = username => request("/players/register", { username });
+export const setClaimLimit = (username, limit) => request("/players/limit", { username, limit });
+export const assignPlot = (username, x, z) => request("/plots/assign", { username, x, z });
+export const claimPlot = (username, x, z) => request("/plots/claim", { username, x, z });
+export const markGenerated = (x, z) => request("/plots/generated", { x, z });
+export const setClaiming = enabled => request("/plots/claiming", { enabled });

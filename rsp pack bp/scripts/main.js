@@ -20,3 +20,5 @@ import "./register.js";
 import "./utils/console_chat.js";
 import "./features/afk.js";
 import "./features/death_messages.js";
+
+import "./features/plots/registry.js";
