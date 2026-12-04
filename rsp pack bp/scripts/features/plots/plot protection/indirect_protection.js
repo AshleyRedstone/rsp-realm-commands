@@ -1,8 +1,8 @@
 
 import { Player, world } from "@minecraft/server";
-import { PLOT_CONFIG } from "./config.js";
-import { getPlotAt, isPlotRegistryReady } from "./registry.js";
-import { canBuild, denialReason } from "./permissions.js";
+import { PLOT_CONFIG } from "../config.js";
+import { getPlotAt, isPlotRegistryReady } from "../registry.js";
+import { canBuild, denialReason } from "../permissions.js";
 import { notifyDenial } from "./protection.js";
 
 function groupAt(location, dimensionId) {

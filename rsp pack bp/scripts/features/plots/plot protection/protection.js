@@ -1,9 +1,9 @@
 import { world, system } from "@minecraft/server";
-import { denialReason, bypass, roleFor } from "./permissions.js";
-import { getPlotAt, isPlotRegistryReady } from "./registry.js";
-import { plotBounds } from "./geometry.js";
-import { PLOT_CONFIG } from "./config.js";
-import { plotMessage } from "./messages.js";
+import { denialReason, bypass, roleFor } from "../permissions.js";
+import { getPlotAt, isPlotRegistryReady } from "../registry.js";
+import { plotBounds } from "../geometry.js";
+import { PLOT_CONFIG } from "../config.js";
+import { plotMessage } from "../messages.js";
 const notices = new Map();
 function reject(event, location, dimensionId, action) {
     const reason = denialReason(event.player, location, dimensionId, action);

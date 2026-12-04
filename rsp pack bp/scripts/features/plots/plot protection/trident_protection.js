@@ -1,6 +1,6 @@
 
 import { world, system, Player, GameMode } from "@minecraft/server";
-import { PLOT_CONFIG } from "./config.js";
+import { PLOT_CONFIG } from "../config.js";
 
 let spawningReplacement = false;
 

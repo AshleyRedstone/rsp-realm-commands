@@ -86,16 +86,16 @@ function placeRodFromPlayerDirection(player) {
     let direction;
 
     if (yaw >= -45 && yaw < 45) {
-        direction = "south";
+        direction = "north";
     }
     else if (yaw >= 45 && yaw < 135) {
-        direction = "west";
-    }
-    else if (yaw >= -135 && yaw < -45) {
         direction = "east";
     }
+    else if (yaw >= -135 && yaw < -45) {
+        direction = "west";
+    }
     else {
-        direction = "north";
+        direction = "south";
     }
 
     placeRod(player, direction);
