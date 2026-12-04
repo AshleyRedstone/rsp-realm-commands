@@ -17,8 +17,8 @@ import { handleKmsCommand } from "./commands/suicide commands.js";
 
 system.beforeEvents.startup.subscribe((event) => {
     const registry = event.customCommandRegistry;
-    registry.registerEnum("rsp:plot_mode", ["claim", "auto", "visit", "home", "list", "info", "admin", "trust", "add", "deny", "remove"]);
-    registry.registerEnum("rsp:short_mode", ["c", "auto", "v", "h", "l", "i", "a", "t", "add", "d", "r"]);
+    registry.registerEnum("rsp:plot_mode", ["claim", "auto", "visit", "home", "list", "info", "admin", "trust", "add", "deny", "remove", "kick", "setowner"]);
+    registry.registerEnum("rsp:short_mode", ["c", "auto", "v", "h", "l", "i", "a", "t", "add", "d", "r", "k", "setowner"]);
     registry.registerEnum("rsp:admin_action", ["set", "remove"]);
     registry.registerEnum("rsp:rod_direction", [
         "down",

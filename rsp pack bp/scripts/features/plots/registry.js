@@ -25,7 +25,7 @@ function installSnapshot(data) {
     for (const key of ["players", "groups", "cells", "members", "flags"]) {
         if (!Array.isArray(data[key])) throw new Error(`Invalid snapshot: ${key}`);
     }
-    const groups = new Map(data.groups.map(g => [g.id, { ...g, cells: [], members: [], flags: {} }]));
+    const groups = new Map(data.groups.map(g => [g.id, { ...g, cells: [], members: [], memberRoles: new Map(), flags: {} }]));
     for (const cell of data.cells) {
         if (cell.group_id !== null) {
             const group = groups.get(cell.group_id);
@@ -33,13 +33,21 @@ function installSnapshot(data) {
             group.cells.push(cell);
         }
     }
-    for (const member of data.members) groups.get(member.group_id)?.members.push(member);
+    for (const member of data.members) {
+        const group = groups.get(member.group_id);
+        if (group) { group.members.push(member); group.memberRoles.set(member.player_id, member.role); }
+    }
+    for (const entry of data.wildcards ?? []) {
+        const group = groups.get(entry.group_id);
+        if (group) group.wildcard = entry.role;
+    }
     for (const flag of data.flags) {
         const group = groups.get(flag.group_id);
         if (group) group.flags[flag.flag] = flag.value;
     }
     cache = { groups, cells: new Map(data.cells.map(c => [plotKey(c.x,c.z), c])),
         players: new Map(data.players.map(p => [p.username.toLowerCase(), p])),
+        playersById: new Map(data.players.map(p => [p.id,p])),
         claimingEnabled: data.claimingEnabled === true };
 }
 async function doRefresh() {
@@ -70,6 +78,6 @@ export async function refreshAfterMutation() {
     await refreshPlotRegistry();
     return isPlotRegistryReady();
 }
-export function getOwnerName(id) { return [...(cache?.players.values() ?? [])].find(p => p.id === id)?.username; }
+export function getOwnerName(id) { return cache?.playersById.get(id)?.username; }
 system.run(() => { void refreshPlotRegistry(); });
 system.runInterval(() => { void refreshPlotRegistry(); }, PLOT_CONFIG.refreshTicks);

@@ -8,10 +8,6 @@ world.afterEvents.playerButtonInput.subscribe(event => {
     resetAfkTimer(player);
 });
 
-world.afterEvents.playerLeave.subscribe(event => {
-    lastRotations.delete(event.playerId);
-});
-
 system.runInterval(() => {
     for (const player of world.getAllPlayers()) {
         if (hasCameraMoved(player)) {
@@ -57,3 +53,12 @@ function resetAfkTimer(player) {
         }
     }
 }
+
+world.beforeEvents.playerLeave.subscribe(event => {
+    const player = event.player;
+    lastRotations.delete(event.player.id);
+    system.run(() => {
+        player.removeTag("afk");
+        player.setDynamicProperty("rsp:afkTimer", 0);
+    })
+})
