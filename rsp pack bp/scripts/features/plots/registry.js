@@ -3,7 +3,7 @@ import { getKnownPlayers } from "../../utils/known_players.js";
 import { PLOT_CONFIG } from "./config.js";
 import { plotKey, locatePlot } from "./geometry.js";
 import * as storage from "./storage.js";
-let cache, healthy = false, busy = false;
+let cache, healthy = false, pendingRefresh;
 let lastError;
 const registered = new Set();
 export function isPlotRegistryReady() { return healthy && !!cache; }
@@ -42,9 +42,7 @@ function installSnapshot(data) {
         players: new Map(data.players.map(p => [p.username.toLowerCase(), p])),
         claimingEnabled: data.claimingEnabled === true };
 }
-export async function refreshPlotRegistry() {
-    if (busy) return;
-    busy = true;
+async function doRefresh() {
     try {
         const names = new Set([...getKnownPlayers(), ...world.getAllPlayers().map(p => p.name)]);
         for (const name of names) {
@@ -61,7 +59,17 @@ export async function refreshPlotRegistry() {
         healthy = false;
         if (lastError !== String(error)) console.warn(`[Plots] Registry unavailable: ${error}`);
         lastError = String(error);
-    } finally { busy = false; }
+    }
 }
+export function refreshPlotRegistry() {
+    if (!pendingRefresh) pendingRefresh = doRefresh().finally(() => { pendingRefresh = undefined; });
+    return pendingRefresh;
+}
+export async function refreshAfterMutation() {
+    if (pendingRefresh) await pendingRefresh;
+    await refreshPlotRegistry();
+    return isPlotRegistryReady();
+}
+export function getOwnerName(id) { return [...(cache?.players.values() ?? [])].find(p => p.id === id)?.username; }
 system.run(() => { void refreshPlotRegistry(); });
 system.runInterval(() => { void refreshPlotRegistry(); }, PLOT_CONFIG.refreshTicks);

@@ -1,221 +1,124 @@
-import {system, Player, CustomCommandStatus} from "@minecraft/server";
-import { reply, replyOrigin, failure } from "../utils/helper_functions.js";
-import { normaliseName, loadDestinations, saveDestinations } from "../utils/destinations.js";
+import { system, world } from "@minecraft/server";
+import { getCommandPlayer, success, failure } from "../utils/helper_functions.js";
 import { saveCurrentLocationAsBack } from "./back.js";
+import { getKnownPlayer } from "../utils/known_players.js";
+import { PLOT_CONFIG as config } from "../features/plots/config.js";
+import { plotBounds } from "../features/plots/geometry.js";
+import * as registry from "../features/plots/registry.js";
+import * as storage from "../features/plots/storage.js";
 
-const HOME_PROPERTY = "rsp:home";
-export function handlePlotCommand(origin, mode, argument, destinationName, x, y, z) {
-    switch (mode.toLowerCase()) {
-        case "visit":
-            return visitDestination(origin, argument);
-        case "home":
-            return handleHomeCommand(origin, argument, destinationName);
-        case "list":
-            return listDestinations(origin);
-        case "admin":
-            return handleAdminCommand(origin, argument, destinationName, x, y, z);
-        default:
-            return replyOrigin(origin, "rsp.command.unknown", [mode]);
-    }
+const aliases = {c:"claim",auto:"auto",v:"visit",h:"home",l:"list",i:"info",a:"admin",t:"trust",add:"add",d:"deny",r:"remove"};
+const errors = {"Not plot owner":"not_owner","Cannot change owner membership":"owner_membership","Public claiming disabled":"disabled","Claim limit reached":"limit_reached","Already owned":"owned","Unowned plot":"unowned","No available plots":"no_available","Unknown player":"unknown_player","Plot not registered as generated":"not_generated"};
+let queue = Promise.resolve();
+function tell(player,key,...args) {
+    if (player.isValid) player.sendMessage({translate:`rsp.plots.${key}`,with:args.map(String)});
 }
-export function handleShortPlotCommand(origin, mode, argument, destinationName, x, y, z) {
-    switch (mode.toLowerCase()) {
-        case "v":
-            return visitDestination(origin, argument);
-        case "h":
-            return handleHomeCommand(origin, argument, destinationName);
-        case "l":
-            return listDestinations(origin);
-        case "a":
-            return handleAdminCommand(origin, argument, destinationName, x, y, z);
-        default:
-            return replyOrigin(origin, "rsp.command.unknown_alias", [mode]);
-    }
+function known(name) {
+    return name && (registry.getPlotPlayer(name)?.username ?? getKnownPlayer(name) ?? world.getAllPlayers().find(p=>p.name.toLowerCase()===name.toLowerCase())?.name);
 }
-function visitDestination(origin, destinationName) {
-    const player = origin.sourceEntity;
-    if (!(player instanceof Player)) {
-        return failure();
+function groups(name) { return registry.getOwnedGroups(name).sort((a,b)=>a.id-b.id); }
+function label(group) { return group.cells.map(c=>`${c.x};${c.z}`).join(", "); }
+function number(value) { return /^\d+$/.test(value ?? "1") ? Number(value ?? 1) : NaN; }
+function teleport(player, cell) {
+    const b = plotBounds(cell.x,cell.z);
+    // Use the road outside the northern border, rather than teleport into an existing build.
+    const destination = {x:(b.minX+b.maxX+1)/2,y:config.surfaceY+1,z:b.minZ-2.5};
+    saveCurrentLocationAsBack(player);
+    player.teleport(destination,{dimension:world.getDimension(config.dimension),checkForBlocks:true});
+}
+async function changed(player,key,args,operation) {
+    const result = await operation();
+    const ready = await registry.refreshAfterMutation();
+    tell(player,key,...args(result));
+    if (!ready) tell(player,"refresh_failed");
+    return result;
+}
+async function execute(player,mode,arg,value,amount) {
+    if (!player.isValid) return;
+    if (mode === "admin" && !player.hasTag("plot_admin")) return tell(player,"no_permission");
+    if (mode === "admin" && arg === "bypass") {
+        const enabled = !player.hasTag("plot_bypass");
+        if (enabled) player.addTag("plot_bypass"); else player.removeTag("plot_bypass");
+        return tell(player, enabled ? "bypass_on" : "bypass_off");
     }
-    if (destinationName === undefined) {
-        return reply(player, "rsp.visit.usage", [], true);
+    if (!registry.isPlotRegistryReady()) return tell(player,"unavailable");
+    const here = registry.getPlotAt(player.location,player.dimension.id);
+    const current = () => {
+        if (here.type !== "plot") { tell(player,"not_plot"); return false; }
+        if (!here.cell?.generated) { tell(player,"not_generated"); return false; }
+        return true;
+    };
+    if (mode === "claim" || mode === "auto") {
+        if (!registry.isClaimingEnabled()) return tell(player,"disabled");
+        if (mode === "claim" && !current()) return;
+        await storage.registerPlayer(player.name);
+        const result = await changed(player,"claimed",r=>[`${r.x};${r.z}`],()=>mode==="auto"?storage.autoClaim(player.name):storage.claimPlot(player.name,here.x,here.z));
+        if (mode === "auto" && player.isValid) {
+            try { teleport(player,result); } catch { tell(player,"teleport_failed"); }
+        }
+        return;
     }
-    const key = normaliseName(destinationName);
-    const destinations = loadDestinations();
-    const destination = destinations[key];
-    if (!destination) {
-        return reply(player, "rsp.visit.unknown", [key], true);
+    if (mode === "info") {
+        if (!current()) return;
+        if (!here.group) return tell(player,"info_unowned",here.key);
+        return tell(player,"info_owned",label(here.group),registry.getOwnerName(here.group.owner_id) ?? "?");
     }
-    system.run(() => {
-        saveCurrentLocationAsBack(player);
-        player.teleport({
-            x: destination.x,
-            y: destination.y,
-            z: destination.z,
-        }, {
-            rotation: {
-                x: destination.rx ?? 0,
-                y: destination.ry ?? 0,
-            },
-        });
-        player.sendMessage({
-            translate: "rsp.visit.success",
-            with: [key],
+    if (["home","visit","list"].includes(mode)) {
+        const target = mode === "home" ? player.name : known(arg ?? (mode === "list" ? player.name : undefined));
+        if (!target) return tell(player,"unknown_player");
+        const owned = groups(target);
+        if (!owned.length) return tell(player,"no_plots",target);
+        if (mode === "list") {
+            tell(player,"list",target,owned.length);
+            owned.forEach((g,i)=>tell(player,"list_entry",i+1,label(g)));
+            return;
+        }
+        const index = number(mode === "home" ? arg : value);
+        const group = owned[index-1];
+        if (!group?.cells.length) return tell(player,"invalid_number");
+        try { teleport(player,group.cells[0]); tell(player,"teleported",label(group)); }
+        catch { tell(player,"teleport_failed"); }
+        return;
+    }
+    if (["trust","add","deny","remove"].includes(mode)) {
+        if (!current()) return;
+        if (!here.group) return tell(player,"unowned");
+        if (registry.getPlotPlayer(player.name)?.id !== here.group.owner_id) return tell(player,"not_owner");
+        const target = known(arg);
+        if (!target) return tell(player,"unknown_player");
+        const role = {trust:"trusted",add:"member",deny:"denied",remove:"remove"}[mode];
+        await storage.registerPlayer(target);
+        return changed(player,`membership_${mode}`,()=>[target],()=>storage.setMember(player.name,target,here.x,here.z,role));
+    }
+    if (mode !== "admin") return tell(player,"usage");
+    if (arg === "claiming") {
+        if (!["true","false"].includes(value)) return tell(player,"admin_usage");
+        return changed(player,value==="true"?"claiming_on":"claiming_off",()=>[],()=>storage.setClaiming(value==="true"));
+    }
+    if (arg === "limit" || arg === "assign" || arg === "transfer") {
+        const target = known(value);
+        if (!target) return tell(player,"unknown_player");
+        if (arg !== "limit" && !current()) return;
+        if (arg === "limit" && (!/^\d+$/.test(amount ?? "") || Number(amount)>10000)) return tell(player,"invalid_limit");
+        await storage.registerPlayer(target);
+        if (arg === "limit") return changed(player,"limit_set",()=>[target,amount],()=>storage.setClaimLimit(target,Number(amount)));
+        return changed(player,arg==="assign"?"assigned":"transferred",()=>[here.key,target],()=>arg==="assign"?storage.assignPlot(target,here.x,here.z):storage.transferPlot(target,here.x,here.z));
+    }
+    if (arg === "unassign") {
+        if (!current()) return;
+        return changed(player,"unassigned",()=>[here.key],()=>storage.unassignPlot(here.x,here.z));
+    }
+    tell(player,"admin_usage");
+}
+export function handlePlotCommand(origin,mode,arg,value,amount) {
+    const player = getCommandPlayer(origin);
+    if (!player) return failure();
+    system.run(()=>{
+        queue = queue.then(()=>execute(player,mode,arg,value,amount)).catch(error=>{
+            console.warn(`[Plots] ${error.stack ?? error}`);
+            tell(player,errors[error.message] ?? errors[error.message?.replace(/^HTTP \d+: /, "")] ?? "error");
         });
     });
-    return {
-        status: CustomCommandStatus.Success,
-    };
+    return success();
 }
-function listDestinations(origin) {
-    const player = origin.sourceEntity;
-    if (!(player instanceof Player)) {
-        return failure();
-    }
-    const destinations = loadDestinations();
-    const names = Object.keys(destinations).sort();
-    if (names.length === 0) {
-        return reply(player, "rsp.list.empty");
-    }
-    const list = names
-        .map((name) => {
-        const destination = destinations[name];
-        return (`${name} ` +
-            `(${destination.x}, ` +
-            `${destination.y}, ` +
-            `${destination.z}) ` +
-            `[${destination.rx ?? 0}, ` +
-            `${destination.ry ?? 0}]`);
-    })
-        .join(", ");
-    return reply(player, "rsp.list.header", [list]);
-}
-function handleHomeCommand(origin, action, destinationName) {
-    const player = origin.sourceEntity;
-    if (!(player instanceof Player)) {
-        return failure();
-    }
-    if (action === undefined) {
-        return teleportHome(player);
-    }
-    if (action.toLowerCase() === "set") {
-        if (destinationName === undefined) {
-            return reply(player, "rsp.home.usage", [], true);
-        }
-        return setHome(player, destinationName);
-    }
-    return reply(player, "rsp.home.unknown_action", [action], true);
-}
-function setHome(player, destinationName) {
-    const key = normaliseName(destinationName);
-    const destinations = loadDestinations();
-    if (!destinations[key]) {
-        return reply(player, "rsp.visit.unknown", [key], true);
-    }
-    system.run(() => {
-        player.setDynamicProperty(HOME_PROPERTY, key);
-        player.sendMessage({
-            translate: "rsp.home.set",
-            with: [key],
-        });
-    });
-    return {
-        status: CustomCommandStatus.Success,
-    };
-}
-function teleportHome(player) {
-    const storedHome = player.getDynamicProperty(HOME_PROPERTY);
-    if (typeof storedHome !== "string") {
-        return reply(player, "rsp.home.not_set", [], true);
-    }
-    const key = normaliseName(storedHome);
-    const destinations = loadDestinations();
-    const destination = destinations[key];
-    if (!destination) {
-        return reply(player, "rsp.home.deleted", [key], true);
-    }
-    system.run(() => {
-        saveCurrentLocationAsBack(player);
-        player.teleport({
-            x: destination.x,
-            y: destination.y,
-            z: destination.z,
-        }, {
-            rotation: {
-                x: destination.rx ?? 0,
-                y: destination.ry ?? 0,
-            },
-        });
-        player.sendMessage({
-            translate: "rsp.home.teleported",
-            with: [key],
-        });
-    });
-    return {
-        status: CustomCommandStatus.Success,
-    };
-}
-
-function handleAdminCommand(origin, action, destinationName, x, y, z) {
-    const player = origin.sourceEntity;
-    if (!(player instanceof Player)) {
-        return failure();
-    }
-    if (!player.hasTag("plot_admin")) {
-        return reply(player, "rsp.error.no_permission", [], true);
-    }
-    if (action === undefined) {
-        return reply(player, "rsp.admin.usage", [], true);
-    }
-    const destinations = loadDestinations();
-    switch (action.toLowerCase()) {
-        case "set": {
-            if (destinationName === undefined) {
-                return reply(player, "rsp.admin.set_usage", [], true);
-            }
-            const location = player.location;
-            const rotation = player.getRotation();
-            const finalX = Math.round(x ?? location.x);
-            const finalY = Math.round(y ?? location.y);
-            const finalZ = Math.round(z ?? location.z);
-            const finalRotationX = Math.round(rotation.x);
-            const finalRotationY = Math.round(rotation.y);
-            const key = normaliseName(destinationName);
-            const alreadyExists = destinations[key] !== undefined;
-            destinations[key] = {
-                x: finalX,
-                y: finalY,
-                z: finalZ,
-                rx: finalRotationX,
-                ry: finalRotationY,
-            };
-            system.run(() => {
-                saveDestinations(destinations);
-            });
-            return reply(player, alreadyExists
-                ? "rsp.admin.updated"
-                : "rsp.admin.added", [
-                key,
-                String(finalX),
-                String(finalY),
-                String(finalZ),
-            ]);
-        }
-        case "remove": {
-            if (destinationName === undefined) {
-                return reply(player, "rsp.admin.remove_usage", [], true);
-            }
-            const key = normaliseName(destinationName);
-            if (!destinations[key]) {
-                return reply(player, "rsp.admin.missing", [key], true);
-            }
-            delete destinations[key];
-            system.run(() => {
-                saveDestinations(destinations);
-            });
-            return reply(player, "rsp.admin.removed", [key]);
-        }
-        default:
-            return reply(player, "rsp.admin.unknown_action", [action], true);
-    }
-}
+export function handleShortPlotCommand(origin,mode,...args) { return handlePlotCommand(origin,aliases[mode],...args); }

@@ -22,3 +22,5 @@ import "./features/afk.js";
 import "./features/death_messages.js";
 
 import "./features/plots/registry.js";
+
+import "./features/plots/protection.js";

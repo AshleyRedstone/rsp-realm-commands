@@ -11,7 +11,7 @@ async function request(path, body) {
     if (body !== undefined) req.body = JSON.stringify(body);
     const response = await http.request(req);
     const data = JSON.parse(response.body);
-    if (response.status !== 200) throw new Error(`HTTP ${response.status}: ${data.error ?? "Unknown error"}`);
+    if (response.status !== 200) throw Object.assign(new Error(data.error ?? "Unknown error"), { status: response.status });
     return data;
 }
 export const fetchSnapshot = () => request("/plots/snapshot");
@@ -21,3 +21,9 @@ export const assignPlot = (username, x, z) => request("/plots/assign", { usernam
 export const claimPlot = (username, x, z) => request("/plots/claim", { username, x, z });
 export const markGenerated = (x, z) => request("/plots/generated", { x, z });
 export const setClaiming = enabled => request("/plots/claiming", { enabled });
+
+export const unassignPlot = (x,z) => request("/plots/unassign", {x,z});
+export const transferPlot = (username,x,z) => request("/plots/transfer", {username,x,z});
+export const autoClaim = username => request("/plots/auto", {username});
+
+export const setMember = (actor, username, x, z, role) => request("/plots/member", {actor, username, x, z, role});

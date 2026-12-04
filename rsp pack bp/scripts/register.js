@@ -17,8 +17,8 @@ import { handleKmsCommand } from "./commands/suicide commands.js";
 
 system.beforeEvents.startup.subscribe((event) => {
     const registry = event.customCommandRegistry;
-    registry.registerEnum("rsp:plot_mode", ["visit", "home", "list", "admin"]);
-    registry.registerEnum("rsp:short_mode", ["v", "h", "l", "a"]);
+    registry.registerEnum("rsp:plot_mode", ["claim", "auto", "visit", "home", "list", "info", "admin", "trust", "add", "deny", "remove"]);
+    registry.registerEnum("rsp:short_mode", ["c", "auto", "v", "h", "l", "i", "a", "t", "add", "d", "r"]);
     registry.registerEnum("rsp:admin_action", ["set", "remove"]);
     registry.registerEnum("rsp:rod_direction", [
         "down",
@@ -95,76 +95,17 @@ registry.registerCommand(placeCommand, handlePlaceCommand);
     };
     registry.registerCommand(backCommand, handleBackCommand);
     registry.registerCommand(shortBackCommand, handleBackCommand);
-    const plotCommand = {
-        name: "rsp:plot",
-        description: "Visit or manage plot destinations",
-        permissionLevel: CommandPermissionLevel.Any,
-        cheatsRequired: false,
-        mandatoryParameters: [
-            {
-                name: "rsp:plot_mode",
-                type: CustomCommandParamType.Enum,
-            },
-        ],
-        optionalParameters: [
-            {
-                name: "argument",
-                type: CustomCommandParamType.String,
-            },
-            {
-                name: "destination",
-                type: CustomCommandParamType.String,
-            },
-            {
-                name: "x",
-                type: CustomCommandParamType.Float,
-            },
-            {
-                name: "y",
-                type: CustomCommandParamType.Float,
-            },
-            {
-                name: "z",
-                type: CustomCommandParamType.Float,
-            },
-        ],
-    };
-    const shortPlotCommand = {
-        name: "rsp:p",
-        description: "Short alias for /plot",
-        permissionLevel: CommandPermissionLevel.Any,
-        cheatsRequired: false,
-        mandatoryParameters: [
-            {
-                name: "rsp:short_mode",
-                type: CustomCommandParamType.Enum,
-            },
-        ],
-        optionalParameters: [
-            {
-                name: "argument",
-                type: CustomCommandParamType.String,
-            },
-            {
-                name: "destination",
-                type: CustomCommandParamType.String,
-            },
-            {
-                name: "x",
-                type: CustomCommandParamType.Float,
-            },
-            {
-                name: "y",
-                type: CustomCommandParamType.Float,
-            },
-            {
-                name: "z",
-                type: CustomCommandParamType.Float,
-            },
-        ],
-    };
-    registry.registerCommand(plotCommand, handlePlotCommand);
-    registry.registerCommand(shortPlotCommand, handleShortPlotCommand);
+    for (const [name, mode, handler] of [
+        ["rsp:plot", "rsp:plot_mode", handlePlotCommand],
+        ["rsp:p", "rsp:short_mode", handleShortPlotCommand]
+    ]) {
+        registry.registerCommand({
+            name, description: "Manage plots", permissionLevel: CommandPermissionLevel.Any,
+            cheatsRequired: false,
+            mandatoryParameters: [{name: mode, type: CustomCommandParamType.Enum}],
+            optionalParameters: ["argument", "value", "amount"].map(name => ({name, type: CustomCommandParamType.String}))
+        }, handler);
+    }
     const gamemodeCommand = {
         name: "rsp:gm",
         description: "Shorthand for /gamemode",
