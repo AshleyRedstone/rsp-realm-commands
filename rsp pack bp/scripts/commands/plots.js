@@ -7,11 +7,13 @@ import { plotBounds } from "../features/plots/geometry.js";
 import * as registry from "../features/plots/registry.js";
 import * as storage from "../features/plots/storage.js";
 
-const aliases = {c:"claim",auto:"auto",v:"visit",h:"home",l:"list",i:"info",a:"admin",t:"trust",add:"add",d:"deny",r:"remove"};
+import { plotMessage } from "../features/plots/messages.js";
+import { roleFor, bypass } from "../features/plots/permissions.js";
+const aliases = {c:"claim",auto:"auto",v:"visit",h:"home",l:"list",i:"info",a:"admin",t:"trust",add:"add",d:"deny",r:"remove",k:"kick",setowner:"setowner"};
 const errors = {"Not plot owner":"not_owner","Cannot change owner membership":"owner_membership","Public claiming disabled":"disabled","Claim limit reached":"limit_reached","Already owned":"owned","Unowned plot":"unowned","No available plots":"no_available","Unknown player":"unknown_player","Plot not registered as generated":"not_generated"};
 let queue = Promise.resolve();
 function tell(player,key,...args) {
-    if (player.isValid) player.sendMessage({translate:`rsp.plots.${key}`,with:args.map(String)});
+    if (player.isValid) player.sendMessage(plotMessage(key,...args));
 }
 function known(name) {
     return name && (registry.getPlotPlayer(name)?.username ?? getKnownPlayer(name) ?? world.getAllPlayers().find(p=>p.name.toLowerCase()===name.toLowerCase())?.name);
@@ -35,6 +37,7 @@ async function changed(player,key,args,operation) {
 }
 async function execute(player,mode,arg,value,amount) {
     if (!player.isValid) return;
+    if (mode === "setowner") { value = arg; arg = "transfer"; mode = "admin"; }
     if (mode === "admin" && !player.hasTag("plot_admin")) return tell(player,"no_permission");
     if (mode === "admin" && arg === "bypass") {
         const enabled = !player.hasTag("plot_bypass");
@@ -61,7 +64,14 @@ async function execute(player,mode,arg,value,amount) {
     if (mode === "info") {
         if (!current()) return;
         if (!here.group) return tell(player,"info_unowned",here.key);
-        return tell(player,"info_owned",label(here.group),registry.getOwnerName(here.group.owner_id) ?? "?");
+        const g = here.group;
+        const roles = role => [...g.members.filter(m=>m.role===role).map(m=>registry.getOwnerName(m.player_id) ?? "?"), ...(g.wildcard===role?["*"]:[])].join(", ");
+        const line = (key, value) => ({translate:`rsp.plots.info_${key}`,with:{rawtext:[value ? {text:String(value)} : {translate:"rsp.plots.none"}]}});
+        const fields = {id:label(g),alias:g.alias,owner:registry.getOwnerName(g.owner_id),trusted:roles("trusted"),members:roles("member"),denied:roles("denied"),flags:Object.entries(g.flags).map(([k,v])=>`${k}: ${JSON.stringify(v)}`).join(", "),size:`${config.plotSize} × ${config.plotSize}`};
+        if (arg && Object.hasOwn(fields,arg)) return player.sendMessage(line(arg,fields[arg]));
+        player.sendMessage({translate:"rsp.plots.info_header"});
+        for (const [key,value] of Object.entries(fields)) player.sendMessage(line(key,value));
+        return player.sendMessage({translate:"rsp.plots.info_footer"});
     }
     if (["home","visit","list"].includes(mode)) {
         const target = mode === "home" ? player.name : known(arg ?? (mode === "list" ? player.name : undefined));
@@ -76,7 +86,19 @@ async function execute(player,mode,arg,value,amount) {
         const index = number(mode === "home" ? arg : value);
         const group = owned[index-1];
         if (!group?.cells.length) return tell(player,"invalid_number");
+        if (!bypass(player) && roleFor(player,group)==="denied") return tell(player,"entry_denied");
         try { teleport(player,group.cells[0]); tell(player,"teleported",label(group)); }
+        catch { tell(player,"teleport_failed"); }
+        return;
+    }
+    if (mode === "kick") {
+        if (!current()) return;
+        if (!here.group || registry.getPlotPlayer(player.name)?.id !== here.group.owner_id) return tell(player,"not_owner");
+        const target = world.getAllPlayers().find(p=>p.name.toLowerCase()===arg?.toLowerCase());
+        if (!target) return tell(player,"not_online");
+        if (target.id===player.id || bypass(target)) return tell(player,"kick_protected");
+        if (registry.getPlotAt(target.location,target.dimension.id).group?.id!==here.group.id) return tell(player,"not_here");
+        try { teleport(target,here.cell); tell(target,"kicked"); tell(player,"kick_success",target.name); }
         catch { tell(player,"teleport_failed"); }
         return;
     }
@@ -84,10 +106,10 @@ async function execute(player,mode,arg,value,amount) {
         if (!current()) return;
         if (!here.group) return tell(player,"unowned");
         if (registry.getPlotPlayer(player.name)?.id !== here.group.owner_id) return tell(player,"not_owner");
-        const target = known(arg);
+        const target = arg === "*" ? "*" : known(arg);
         if (!target) return tell(player,"unknown_player");
         const role = {trust:"trusted",add:"member",deny:"denied",remove:"remove"}[mode];
-        await storage.registerPlayer(target);
+        if (target !== "*") await storage.registerPlayer(target);
         return changed(player,`membership_${mode}`,()=>[target],()=>storage.setMember(player.name,target,here.x,here.z,role));
     }
     if (mode !== "admin") return tell(player,"usage");

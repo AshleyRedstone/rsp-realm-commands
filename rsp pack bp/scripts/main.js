@@ -24,3 +24,6 @@ import "./features/death_messages.js";
 import "./features/plots/registry.js";
 
 import "./features/plots/protection.js";
+
+import "./features/plots/indirect_protection.js";
+import "./features/plots/trident_protection.js";

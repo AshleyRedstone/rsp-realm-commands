@@ -9,7 +9,9 @@ function reject(event, location, dimensionId, action) {
     const reason = denialReason(event.player, location, dimensionId, action);
     if (!reason) return;
     event.cancel = true;
-    const player = event.player;
+    notifyDenial(event.player, reason);
+}
+export function notifyDenial(player, reason) {
     if ((notices.get(player.id) ?? -100) + 20 > system.currentTick) return;
     notices.set(player.id, system.currentTick);
     system.run(() => { if (player.isValid) player.sendMessage(plotMessage(reason)); });

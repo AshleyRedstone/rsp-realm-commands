@@ -1,0 +1,155 @@
+
+import { Player, world } from "@minecraft/server";
+import { PLOT_CONFIG } from "./config.js";
+import { getPlotAt, isPlotRegistryReady } from "./registry.js";
+import { canBuild, denialReason } from "./permissions.js";
+import { notifyDenial } from "./protection.js";
+
+function groupAt(location, dimensionId) {
+    if (!isPlotRegistryReady()) return undefined;
+
+    const plot = getPlotAt(location, dimensionId);
+
+    return plot.cell?.generated ? plot.group?.id : undefined;
+}
+
+function sourceGroup(source, dimensionId) {
+    try {
+        if (source?.isValid && source.dimension.id === dimensionId)
+            return groupAt(source.location, dimensionId);
+    } catch {
+        /* Source may already have been removed. */
+    }
+}
+
+world.beforeEvents.explosion.subscribe(event => {
+    if (event.dimension.id !== PLOT_CONFIG.dimension) return;
+
+    const group = sourceGroup(event.source, event.dimension.id);
+
+    event.setImpactedBlocks(group === undefined ? [] :
+        event.getImpactedBlocks().filter(block =>
+            groupAt(block.location, event.dimension.id) === group));
+});
+
+function attackerOf(source) {
+    const direct = source.damagingEntity;
+
+    if (direct?.typeId === "minecraft:player") return direct;
+
+    try {
+        const projectile = source.damagingProjectile ?? direct;
+        const owner = projectile?.getComponent("minecraft:projectile")?.owner;
+
+        if (owner?.typeId === "minecraft:player") return owner;
+    } catch {
+        /* Projectile may no longer exist. */
+    }
+}
+
+if (world.beforeEvents.entityHurt) {
+    world.beforeEvents.entityHurt.subscribe(event => {
+        const target = event.hurtEntity;
+        const dimensionId = target.dimension.id;
+
+        if (dimensionId !== PLOT_CONFIG.dimension) return;
+
+        const source = event.damageSource;
+
+        if (
+            source.cause === "entityExplosion" ||
+            source.cause === "blockExplosion"
+        ) {
+            const group = sourceGroup(
+                source.damagingEntity,
+                dimensionId
+            );
+
+            if (
+                group === undefined ||
+                groupAt(target.location, dimensionId) !== group
+            ) {
+                event.cancel = true;
+            }
+
+            return;
+        }
+
+        if (target.typeId === "minecraft:player") return;
+
+        const attacker = attackerOf(source);
+
+        if (attacker) {
+            const reason = denialReason(
+                attacker,
+                target.location,
+                dimensionId,
+                "damage"
+            );
+
+            if (reason) {
+                event.cancel = true;
+                notifyDenial(attacker, reason);
+            }
+        } else if (
+            source.damagingProjectile ||
+            source.cause === "projectile"
+        ) {
+            // Unattributed projectiles must not cross plot boundaries.
+            const group = sourceGroup(
+                source.damagingEntity,
+                dimensionId
+            );
+
+            if (
+                group === undefined ||
+                groupAt(target.location, dimensionId) !== group
+            ) {
+                event.cancel = true;
+            }
+        }
+    });
+} else {
+    console.warn(
+        "[Plots] entityHurt before-event unavailable; entity damage protection inactive."
+    );
+}
+
+// Intercept direct attacks, including entities that bypass entityHurt.
+world.beforeEvents.playerItemAttackEntity.subscribe(event => {
+    const target = event.target;
+
+    if (target.typeId === "minecraft:player") return;
+
+    const dimensionId = target.dimension.id;
+
+    if (dimensionId !== PLOT_CONFIG.dimension) return;
+
+    const reason = denialReason(
+        event.player,
+        target.location,
+        dimensionId,
+        "damage"
+    );
+
+    if (reason) {
+        event.cancel = true;
+        notifyDenial(event.player, reason);
+    }
+});
+
+// Protect thrown tridents without blocking ordinary dropped items
+// or sending messages.
+world.beforeEvents.entityItemPickup.subscribe(event => {
+    const player = event.entity;
+
+    if (!(player instanceof Player)) return;
+
+    const trident = event.item;
+
+    if (trident.typeId !== "minecraft:thrown_trident") return;
+
+    if (!canBuild(player, trident.location, trident.dimension.id)) {
+        event.cancel = true;
+    }
+});

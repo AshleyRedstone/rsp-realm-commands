@@ -294,3 +294,7 @@ rsp.plots.info_members=§6Members: §7%1§r
 rsp.plots.info_denied=§6Denied: §7%1§r
 rsp.plots.info_flags=§6Flags: §7%1§r
 rsp.plots.info_size=§6Size: §7%1§r
+
+rsp.plots.damage_road=§cYou are not permitted to damage entities on roads.§r
+rsp.plots.damage_unowned=§cYou are not permitted to damage entities on unclaimed plots.§r
+rsp.plots.damage_other=§cYou are not permitted to damage entities in this plot.§r
