@@ -4,7 +4,7 @@ import { getPlotGroup } from "../registry.js";
 import { Player, world } from "@minecraft/server";
 import { PLOT_CONFIG } from "../config.js";
 import { getPlotAt, isPlotRegistryReady } from "../registry.js";
-import { canBuild, denialReason } from "../permissions.js";
+import { canBuild, denialReason, canHandleItem } from "../permissions.js";
 import { notifyDenial } from "./protection.js";
 
 function groupAt(location, dimensionId) {
@@ -149,6 +149,11 @@ world.beforeEvents.entityItemPickup.subscribe(event => {
 
     const trident = event.item;
 
+    if (!canHandleItem(player,player.location,player.dimension.id,"item-pickup") ||
+        !canHandleItem(player,trident.location,trident.dimension.id,"item-pickup")) {
+        event.cancel = true;
+        return;
+    }
     if (trident.typeId !== "minecraft:thrown_trident") return;
 
     if (!canBuild(player, trident.location, trident.dimension.id)) {

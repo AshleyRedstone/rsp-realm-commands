@@ -9,7 +9,7 @@ export function bypass(player) {
 export function roleFor(player, group) {
     if (!group) return undefined;
     const id = registry.getPlotPlayer(player.name)?.id;
-    if (id === group.owner_id) return "owner";
+    if (group.owner_id != null && id === group.owner_id) return "owner";
     return group.memberRoles.get(id) ?? group.wildcard;
 }
 function generatedRoad(plot) {
@@ -30,7 +30,7 @@ export function denialReason(player, location, dimensionId, action = "build", bl
     if (role === "owner" || role === "trusted") return;
     if (role === "member" && action !== "worldedit") {
         const owner = registry.getOwnerName(plot.group.owner_id);
-        if (world.getAllPlayers().some(p => p.name === owner)) return;
+        if (plot.group.owner_id === null || world.getAllPlayers().some(p => p.name === owner)) return;
         return "owner_offline";
     }
     const flag = {destroy:"break",build:"place",interact:"use"}[action];
@@ -42,4 +42,19 @@ export function canBuild(player, location, dimensionId) {
 }
 export function canWorldEdit(player, location, dimensionId) {
     return !denialReason(player, location, dimensionId, "worldedit");
+}
+
+export function canManage(player, group) {
+    return !!group && (group.owner_id === null ? player.hasTag("plot_admin") : roleFor(player,group) === "owner");
+}
+export function canHandleItem(player, location, dimensionId, flag) {
+    if (dimensionId !== PLOT_CONFIG.dimension || bypass(player)) return true;
+    if (!registry.isPlotRegistryReady()) return false;
+    const plot = registry.getPlotAt(location,dimensionId);
+    if (!plot.group) return true; // Preserve existing road/unclaimed item behaviour.
+    const role = roleFor(player,plot.group);
+    if (role === "denied") return false;
+    if (role === "owner" || role === "trusted") return true;
+    if (role === "member" && (plot.group.owner_id === null || world.getAllPlayers().some(p=>p.name===registry.getOwnerName(plot.group.owner_id)))) return true;
+    return getFlag(plot.group,flag) === true;
 }

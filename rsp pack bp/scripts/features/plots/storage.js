@@ -26,6 +26,8 @@ export const unassignPlot = (x,z) => request("/plots/unassign", {x,z});
 export const transferPlot = (username,x,z) => request("/plots/transfer", {username,x,z});
 export const autoClaim = username => request("/plots/auto", {username});
 
-export const setMember = (actor, username, x, z, role) => request("/plots/member", {actor, username, x, z, role});
+export const setMember = (actor, username, x, z, role, admin=false) => request("/plots/member", {actor, username, x, z, role, admin});
 
 export const mutateFlag = (body) => request("/plots/flag", body);
+
+export const serverPlot = (x,z) => request("/plots/server",{x,z,admin:true});

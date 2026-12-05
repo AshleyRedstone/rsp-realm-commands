@@ -309,3 +309,9 @@ rsp.plots.flag_desc_use=Allow visitors to interact with listed blocks with an em
 rsp.plots.flag_desc_break=Allow visitors to break listed blocks.
 rsp.plots.flag_desc_place=Allow visitors to place listed blocks.
 rsp.plots.flag_desc_explosion=Allow explosion block damage within this plot.
+
+rsp.plots.flag_desc_item-drop=Allow visitors to drop items.
+rsp.plots.flag_desc_item-pickup=Allow visitors to pick up items.
+rsp.plots.flag_desc_server-plot=Server-owned plot. Managed through /plot admin server.
+rsp.plots.flag_readonly=§cThis flag is read-only.§r
+rsp.plots.server_assigned=§7Plot §6%1§7 is now owned by Server.§r

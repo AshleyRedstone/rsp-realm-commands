@@ -8,8 +8,9 @@ import * as registry from "../features/plots/registry.js";
 import * as storage from "../features/plots/storage.js";
 
 import { plotMessage } from "../features/plots/messages.js";
-import { roleFor, bypass } from "../features/plots/permissions.js";
-const aliases = {c:"claim",auto:"auto",v:"visit",h:"home",l:"list",i:"info",a:"admin",t:"trust",add:"add",d:"deny",r:"remove",k:"kick",setowner:"setowner"};
+import { roleFor, bypass, canManage } from "../features/plots/permissions.js";
+import { getFlag, getFlagDefinition, listFlags, parseFlag } from "../features/plots/flags/registry.js";
+const aliases = {c:"claim",auto:"auto",v:"visit",h:"home",l:"list",i:"info",a:"admin",t:"trust",add:"add",d:"deny",r:"remove",k:"kick",setowner:"setowner",flag:"flag"};
 const errors = {"Not plot owner":"not_owner","Cannot change owner membership":"owner_membership","Public claiming disabled":"disabled","Claim limit reached":"limit_reached","Already owned":"owned","Unowned plot":"unowned","No available plots":"no_available","Unknown player":"unknown_player","Plot not registered as generated":"not_generated"};
 let queue = Promise.resolve();
 function tell(player,key,...args) {
@@ -51,6 +52,30 @@ async function execute(player,mode,arg,value,amount) {
         if (!here.cell?.generated) { tell(player,"not_generated"); return false; }
         return true;
     };
+    if (mode === "flag") {
+        if (!current()) return;
+        if (!here.group) return tell(player,"unowned");
+        if (arg === "list") {
+            for (const id of listFlags()) tell(player,"flag_entry",id,JSON.stringify(getFlag(here.group,id)));
+            return;
+        }
+        if (!["set","add","remove","info"].includes(arg)) return tell(player,"flag_usage");
+        const def = getFlagDefinition(value);
+        if (!def) return tell(player,"flag_unknown");
+        if (arg === "info") {
+            tell(player,"flag_entry",value,JSON.stringify(getFlag(here.group,value)));
+            tell(player,"flag_default",JSON.stringify(def.default));
+            return tell(player,`flag_desc_${value}`);
+        }
+        if (def.readOnly) return tell(player,"flag_readonly");
+        if (!canManage(player,here.group) && !bypass(player)) return tell(player,"not_owner");
+        let parsed;
+        try {
+            if (arg !== "remove" || amount !== undefined) parsed = parseFlag(value,amount);
+            if ((arg === "add" || (arg === "remove" && amount !== undefined)) && def.type !== "list") throw new Error();
+        } catch { return tell(player,"flag_invalid"); }
+        return changed(player,"flag_changed",()=>[value],()=>storage.mutateFlag({actor:player.name,admin:bypass(player) || (here.group.owner_id === null && player.hasTag("plot_admin")),x:here.x,z:here.z,flag:value,operation:arg,value:parsed}));
+    }
     if (mode === "claim" || mode === "auto") {
         if (!registry.isClaimingEnabled()) return tell(player,"disabled");
         if (mode === "claim" && !current()) return;
@@ -67,7 +92,7 @@ async function execute(player,mode,arg,value,amount) {
         const g = here.group;
         const roles = role => [...g.members.filter(m=>m.role===role).map(m=>registry.getOwnerName(m.player_id) ?? "?"), ...(g.wildcard===role?["*"]:[])].join(", ");
         const line = (key, value) => ({translate:`rsp.plots.info_${key}`,with:{rawtext:[value ? {text:String(value)} : {translate:"rsp.plots.none"}]}});
-        const fields = {id:label(g),alias:g.alias,owner:registry.getOwnerName(g.owner_id),trusted:roles("trusted"),members:roles("member"),denied:roles("denied"),flags:Object.entries(g.flags).map(([k,v])=>`${k}: ${JSON.stringify(v)}`).join(", "),size:`${config.plotSize} × ${config.plotSize}`};
+        const fields = {id:label(g),alias:g.alias,owner:g.owner_id === null ? "Server" : registry.getOwnerName(g.owner_id),trusted:roles("trusted"),members:roles("member"),denied:roles("denied"),flags:Object.entries(g.flags).map(([k,v])=>`${k}: ${JSON.stringify(v)}`).join(", "),size:`${config.plotSize} × ${config.plotSize}`};
         if (arg && Object.hasOwn(fields,arg)) return player.sendMessage(line(arg,fields[arg]));
         player.sendMessage({translate:"rsp.plots.info_header"});
         for (const [key,value] of Object.entries(fields)) player.sendMessage(line(key,value));
@@ -93,7 +118,7 @@ async function execute(player,mode,arg,value,amount) {
     }
     if (mode === "kick") {
         if (!current()) return;
-        if (!here.group || registry.getPlotPlayer(player.name)?.id !== here.group.owner_id) return tell(player,"not_owner");
+        if (!canManage(player,here.group)) return tell(player,"not_owner");
         const target = world.getAllPlayers().find(p=>p.name.toLowerCase()===arg?.toLowerCase());
         if (!target) return tell(player,"not_online");
         if (target.id===player.id || bypass(target)) return tell(player,"kick_protected");
@@ -105,12 +130,12 @@ async function execute(player,mode,arg,value,amount) {
     if (["trust","add","deny","remove"].includes(mode)) {
         if (!current()) return;
         if (!here.group) return tell(player,"unowned");
-        if (registry.getPlotPlayer(player.name)?.id !== here.group.owner_id) return tell(player,"not_owner");
+        if (!canManage(player,here.group)) return tell(player,"not_owner");
         const target = arg === "*" ? "*" : known(arg);
         if (!target) return tell(player,"unknown_player");
         const role = {trust:"trusted",add:"member",deny:"denied",remove:"remove"}[mode];
         if (target !== "*") await storage.registerPlayer(target);
-        return changed(player,`membership_${mode}`,()=>[target],()=>storage.setMember(player.name,target,here.x,here.z,role));
+        return changed(player,`membership_${mode}`,()=>[target],()=>storage.setMember(player.name,target,here.x,here.z,role,player.hasTag("plot_admin")));
     }
     if (mode !== "admin") return tell(player,"usage");
     if (arg === "claiming") {
@@ -125,6 +150,10 @@ async function execute(player,mode,arg,value,amount) {
         await storage.registerPlayer(target);
         if (arg === "limit") return changed(player,"limit_set",()=>[target,amount],()=>storage.setClaimLimit(target,Number(amount)));
         return changed(player,arg==="assign"?"assigned":"transferred",()=>[here.key,target],()=>arg==="assign"?storage.assignPlot(target,here.x,here.z):storage.transferPlot(target,here.x,here.z));
+    }
+    if (arg === "server") {
+        if (!current()) return;
+        return changed(player,"server_assigned",()=>[here.key],()=>storage.serverPlot(here.x,here.z));
     }
     if (arg === "unassign") {
         if (!current()) return;
