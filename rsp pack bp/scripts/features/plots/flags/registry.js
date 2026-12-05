@@ -6,6 +6,7 @@ export function registerFlag(id, definition) {
 export const getFlagDefinition = id => definitions.get(id);
 export const listFlags = () => [...definitions.keys()];
 export function getFlag(group, id) {
+    if (id === "server-plot") return !!group && group.owner_id === null;
     return group?.flags?.[id] ?? definitions.get(id)?.default;
 }
 export function parseFlag(id, raw) {
@@ -20,3 +21,6 @@ export function parseFlag(id, raw) {
 }
 for (const id of ["use", "break", "place"]) registerFlag(id, {type:"list", default:Object.freeze([])});
 registerFlag("explosion", {type:"boolean", default:true});
+
+for (const id of ["item-drop","item-pickup"]) registerFlag(id,{type:"boolean",default:true});
+registerFlag("server-plot",{type:"boolean",default:false,readOnly:true});

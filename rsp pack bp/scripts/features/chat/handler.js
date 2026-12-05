@@ -28,6 +28,12 @@ function relayToDiscord(username, message, displayName) {
 
 let queue = Promise.resolve();
 
+function formatChatMessage(message) {
+    return message.replace(/&([0-9a-w])/gi, (_, code) => {
+        return `§${code.toLowerCase()}`;
+    });
+}
+
 async function deliverChat(chat) {
     const ordered = [...processors.values()].sort((a, b) => a.priority - b.priority);
     const recipients = world.getAllPlayers().filter(player => chat.recipientIds.includes(player.id));
@@ -58,7 +64,15 @@ async function deliverChat(chat) {
             }
         }
         try {
-            if (recipient.isValid) recipient.sendMessage(chat.formatParts ? chat.formatParts.join(context.message) : `${chat.senderName} ${context.message}`);
+            if (!recipient.isValid) return;
+
+            const message = formatChatMessage(context.message);
+
+            recipient.sendMessage(
+                chat.formatParts
+                    ? chat.formatParts.join(message)
+                    : `${chat.senderName} ${message}`
+            );
         } catch (error) {
             console.warn(`[RSP Chat] Delivery failed: ${error}`);
         }

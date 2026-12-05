@@ -14,6 +14,8 @@ import { handleMaintenanceModeCommand, handleDeveloperCommand } from "./commands
 import { handleMailCommand } from "./commands/mail.js";
 import { handlePrefixCommand } from "./commands/prefix.js";
 import { handleKmsCommand } from "./commands/suicide commands.js";
+import {handleColoursCommand} from "./commands/colours";
+import {handleGuideCommand} from "./commands/guide";
 
 system.beforeEvents.startup.subscribe((event) => {
     const registry = event.customCommandRegistry;
@@ -74,13 +76,13 @@ system.beforeEvents.startup.subscribe((event) => {
         "send"
     ]);
     const placeCommand = {
-    name: "rsp:place",
-    description: "Place plot objects",
-    permissionLevel: CommandPermissionLevel.Any,
-    cheatsRequired: false,
-};
+        name: "rsp:place",
+        description: "Place plot objects",
+        permissionLevel: CommandPermissionLevel.Any,
+        cheatsRequired: false,
+    };
 
-registry.registerCommand(placeCommand, handlePlaceCommand);
+    registry.registerCommand(placeCommand, handlePlaceCommand);
     const backCommand = {
         name: "rsp:back",
         description: "Return to your previous location",
@@ -259,9 +261,23 @@ registry.registerCommand(placeCommand, handlePlaceCommand);
         permissionLevel: CommandPermissionLevel.Any,
         cheatsRequired: true
     }, handleKmsCommand);
-/*    registry.registerCommand({
-        name: "rsp.kys",
+    /*    registry.registerCommand({
+            name: "rsp.kys",
+            permissionLevel: CommandPermissionLevel.Any,
+            cheatsRequired: true
+        }, handleKysCommand);*/
+    for (const name of ["rsp:colors", "rsp:colours"]) {
+        registry.registerCommand({
+            name,
+            description: "Display colour and formatting codes",
+            permissionLevel: CommandPermissionLevel.Any,
+            cheatsRequired: false
+        }, handleColoursCommand);
+    }
+    registry.registerCommand({
+        name: "rsp:guide",
+        description: "View the server guide",
         permissionLevel: CommandPermissionLevel.Any,
-        cheatsRequired: true
-    }, handleKysCommand);*/
+        cheatsRequired: false
+    }, handleGuideCommand);
 });

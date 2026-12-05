@@ -1,7 +1,7 @@
 
 import { getFlag } from "../flags/registry.js";
 import { getPlotGroup } from "../registry.js";
-import { Player, world } from "@minecraft/server";
+import {Player, system, world} from "@minecraft/server";
 import { PLOT_CONFIG } from "../config.js";
 import { getPlotAt, isPlotRegistryReady } from "../registry.js";
 import { canBuild, denialReason, canHandleItem } from "../permissions.js";
@@ -159,4 +159,74 @@ world.beforeEvents.entityItemPickup.subscribe(event => {
     if (!canBuild(player, trident.location, trident.dimension.id)) {
         event.cancel = true;
     }
+});
+
+world.afterEvents.entityItemDrop.subscribe(event => {
+    const player = event.entity;
+
+    if (!(player instanceof Player)) return;
+    if (player.hasTag("nodrops")) return;
+
+    if (canHandleItem(
+        player,
+        player.location,
+        player.dimension.id,
+        "item-drop"
+    )) return;
+
+    const items = Array.from(event.items);
+    const selectedSlot = player.selectedSlotIndex;
+
+    system.run(() => {
+        try {
+            if (!player.isValid) return;
+
+            const container = player
+                .getComponent("minecraft:inventory")?.container;
+
+            if (!container) return;
+
+            for (const item of items) {
+                if (!item.isValid) continue;
+
+                const stack = item
+                    .getComponent("minecraft:item")?.itemStack;
+
+                if (!stack) continue;
+
+                const held = container.getItem(selectedSlot);
+
+                if (!held) {
+                    container.setItem(selectedSlot, stack);
+                    item.remove();
+                    continue;
+                }
+
+                if (
+                    held.isStackableWith(stack) &&
+                    held.amount + stack.amount <= held.maxAmount
+                ) {
+                    held.amount += stack.amount;
+                    container.setItem(selectedSlot, held);
+                    item.remove();
+                    continue;
+                }
+
+                const remaining = container.addItem(stack);
+
+                if (!remaining) {
+                    item.remove();
+                } else if (remaining.amount !== stack.amount) {
+                    const replacement = item.dimension.spawnItem(
+                        remaining,
+                        item.location
+                    );
+
+                    item.remove();
+                }
+            }
+        } catch (error) {
+            console.error(`Failed to restore dropped item: ${error}`);
+        }
+    });
 });
