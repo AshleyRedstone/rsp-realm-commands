@@ -1,4 +1,6 @@
 
+import { getFlag } from "../flags/registry.js";
+import { getPlotGroup } from "../registry.js";
 import { Player, world } from "@minecraft/server";
 import { PLOT_CONFIG } from "../config.js";
 import { getPlotAt, isPlotRegistryReady } from "../registry.js";
@@ -27,7 +29,7 @@ world.beforeEvents.explosion.subscribe(event => {
 
     const group = sourceGroup(event.source, event.dimension.id);
 
-    event.setImpactedBlocks(group === undefined ? [] :
+    event.setImpactedBlocks(group === undefined || getFlag(getPlotGroup(group), "explosion") === false ? [] :
         event.getImpactedBlocks().filter(block =>
             groupAt(block.location, event.dimension.id) === group));
 });

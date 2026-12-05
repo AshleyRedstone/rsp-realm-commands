@@ -1,3 +1,5 @@
+import { getFlag } from "./flags/registry.js";
+import { matchesBlock } from "./flags/block_groups.js";
 import { world } from "@minecraft/server";
 import { PLOT_CONFIG } from "./config.js";
 import * as registry from "./registry.js";
@@ -17,7 +19,7 @@ function generatedRoad(plot) {
     return xs.some(x => zs.some(z => registry.getPlotCell(x,z)?.generated));
 }
 // Undefined means allowed; otherwise return a translated denial reason.
-export function denialReason(player, location, dimensionId, action = "build") {
+export function denialReason(player, location, dimensionId, action = "build", blockType) {
     if (dimensionId !== PLOT_CONFIG.dimension || bypass(player)) return;
     if (!registry.isPlotRegistryReady()) return "unavailable";
     const plot = registry.getPlotAt(location, dimensionId);
@@ -31,6 +33,8 @@ export function denialReason(player, location, dimensionId, action = "build") {
         if (world.getAllPlayers().some(p => p.name === owner)) return;
         return "owner_offline";
     }
+    const flag = {destroy:"break",build:"place",interact:"use"}[action];
+    if (role !== "denied" && role !== "member" && flag && matchesBlock(getFlag(plot.group,flag),blockType)) return;
     return `${action}_other`;
 }
 export function canBuild(player, location, dimensionId) {

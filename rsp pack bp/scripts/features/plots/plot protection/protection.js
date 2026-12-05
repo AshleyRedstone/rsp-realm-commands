@@ -5,8 +5,8 @@ import { plotBounds } from "../geometry.js";
 import { PLOT_CONFIG } from "../config.js";
 import { plotMessage } from "../messages.js";
 const notices = new Map();
-function reject(event, location, dimensionId, action) {
-    const reason = denialReason(event.player, location, dimensionId, action);
+function reject(event, location, dimensionId, action, blockType) {
+    const reason = denialReason(event.player, location, dimensionId, action, blockType);
     if (!reason) return;
     event.cancel = true;
     notifyDenial(event.player, reason);
@@ -16,9 +16,9 @@ export function notifyDenial(player, reason) {
     notices.set(player.id, system.currentTick);
     system.run(() => { if (player.isValid) player.sendMessage(plotMessage(reason)); });
 }
-world.beforeEvents.playerBreakBlock.subscribe(e => reject(e, e.block.location, e.block.dimension.id, "destroy"));
-world.beforeEvents.playerPlaceBlock.subscribe(e => reject(e, e.block.location, e.block.dimension.id, "build"));
-world.beforeEvents.playerInteractWithBlock.subscribe(e => reject(e, e.block.location, e.block.dimension.id, "interact"));
+world.beforeEvents.playerBreakBlock.subscribe(e => reject(e, e.block.location, e.block.dimension.id, "destroy", e.block.typeId));
+world.beforeEvents.playerPlaceBlock.subscribe(e => reject(e, e.block.location, e.block.dimension.id, "build", e.permutationToPlace?.type.id));
+world.beforeEvents.playerInteractWithBlock.subscribe(e => reject(e, e.block.location, e.block.dimension.id, "interact", e.itemStack ? undefined : e.block.typeId));
 world.beforeEvents.playerInteractWithEntity.subscribe(e => reject(e, e.target.location, e.target.dimension.id, "interact"));
 world.afterEvents.playerLeave.subscribe(e => notices.delete(e.playerId));
 system.runInterval(() => {

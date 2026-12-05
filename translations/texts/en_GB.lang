@@ -298,3 +298,14 @@ rsp.plots.info_size=§6Size: §7%1§r
 rsp.plots.damage_road=§cYou are not permitted to damage entities on roads.§r
 rsp.plots.damage_unowned=§cYou are not permitted to damage entities on unclaimed plots.§r
 rsp.plots.damage_other=§cYou are not permitted to damage entities in this plot.§r
+
+rsp.plots.flag_entry=§7%1: §6%2§r
+rsp.plots.flag_default=§7Default: §6%1§r
+rsp.plots.flag_unknown=§cUnknown flag.§r
+rsp.plots.flag_usage=§7/plot flag set | add | remove | list | info§r
+rsp.plots.flag_invalid=§cInvalid flag value.§r
+rsp.plots.flag_changed=§7Updated flag §6%1§r
+rsp.plots.flag_desc_use=Allow visitors to interact with listed blocks with an empty hand.
+rsp.plots.flag_desc_break=Allow visitors to break listed blocks.
+rsp.plots.flag_desc_place=Allow visitors to place listed blocks.
+rsp.plots.flag_desc_explosion=Allow explosion block damage within this plot.

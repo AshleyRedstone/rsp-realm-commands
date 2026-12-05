@@ -27,3 +27,5 @@ export const transferPlot = (username,x,z) => request("/plots/transfer", {userna
 export const autoClaim = username => request("/plots/auto", {username});
 
 export const setMember = (actor, username, x, z, role) => request("/plots/member", {actor, username, x, z, role});
+
+export const mutateFlag = (body) => request("/plots/flag", body);
